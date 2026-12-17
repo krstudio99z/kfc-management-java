@@ -2,6 +2,7 @@ package kfc.dao;
 
 import kfc.database;
 import kfc.service.KhoService;
+import kfc.service.PhienQuanLy;
 import java.math.BigDecimal;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
@@ -36,18 +37,37 @@ public class HoaDonDAO {
 
     /** Tao hoa don, chi tiet va tru kho cung giao dich; tranh ban vuot ton kho. */
     public int datHang(List<MatHang> gio) throws SQLException {
-        return datHang(gio,"TIEN_MAT","",false);
+        return datHang(gio, "TIEN_MAT", "", false);
     }
-    public int datHang(List<MatHang> gio,String method,String phone,boolean takeaway) throws SQLException {
-        if(!java.util.Arrays.asList("TIEN_MAT","CHUYEN_KHOAN").contains(method)) throw new SQLException("Phương thức không hợp lệ");
+
+    public int datHang(List<MatHang> gio, String method, String phone, boolean takeaway) throws SQLException {
+        return datHang(gio, method, phone, takeaway, null, null);
+    }
+
+    /** Dat mon va xac nhan thanh toan tu dong trong cung mot giao dich. */
+    public int datHang(List<MatHang> gio, String method, String phone, boolean takeaway,
+                       BigDecimal tienNhan, String maGiaoDich) throws SQLException {
+        if (!java.util.Arrays.asList("TIEN_MAT", "CHUYEN_KHOAN").contains(method))
+            throw new SQLException("Phương thức không hợp lệ");
         if (gio == null || gio.isEmpty()) throw new SQLException("Giỏ hàng trống");
         try (Connection c = database.getConnection()) {
             c.setTransactionIsolation(Connection.TRANSACTION_READ_COMMITTED);
             c.setAutoCommit(false);
             try {
-                try(PreparedStatement p=c.prepareStatement("SET @kfc_actor='KHACH'")){p.execute();}
+                String actor = PhienQuanLy.daDangNhap() ? PhienQuanLy.taiKhoan() : "KHACH";
+                try (PreparedStatement p = c.prepareStatement("SET @kfc_actor=?")) {
+                    p.setString(1, actor);
+                    p.execute();
+                }
                 KhoService.khoaKho(c);
-                if(phone!=null&&!phone.isEmpty()){try(PreparedStatement p=c.prepareStatement("SELECT MaKH FROM khach_hang WHERE SDT=?")){p.setString(1,phone);try(ResultSet r=p.executeQuery()){if(!r.next())throw new SQLException("SĐT chưa đăng ký thành viên; bỏ trống hoặc đăng ký tại thu ngân");}}}
+                if (phone != null && !phone.isEmpty()) {
+                    try (PreparedStatement p = c.prepareStatement("SELECT MaKH FROM khach_hang WHERE SDT=?")) {
+                        p.setString(1, phone);
+                        try (ResultSet r = p.executeQuery()) {
+                            if (!r.next()) throw new SQLException("SĐT chưa đăng ký thành viên; bỏ trống hoặc đăng ký tại thu ngân");
+                        }
+                    }
+                }
                 List<DongDon> ds = new ArrayList<>();
                 Map<String, BigDecimal> canDung = new LinkedHashMap<>();
                 BigDecimal tong = BigDecimal.ZERO;
@@ -75,7 +95,8 @@ public class HoaDonDAO {
                         try (ResultSet r = pCt.executeQuery()) {
                             while (r.next()) {
                                 coCongThuc = true;
-                                if(r.getBigDecimal("DinhLuong").signum()<=0)throw new SQLException("Định lượng không hợp lệ");
+                                if (r.getBigDecimal("DinhLuong").signum() <= 0)
+                                    throw new SQLException("Định lượng không hợp lệ");
                                 BigDecimal can = r.getBigDecimal("DinhLuong")
                                         .multiply(BigDecimal.valueOf(h.soLuong));
                                 canDung.merge(r.getString("MaNL"), can, BigDecimal::add);
@@ -86,6 +107,19 @@ public class HoaDonDAO {
                         ds.add(new DongDon(h.maMon, ten, h.soLuong, gia));
                     }
                 }
+
+                BigDecimal nhanThucTe = tienNhan == null ? tong : tienNhan;
+                if (nhanThucTe.scale() > 2 || nhanThucTe.compareTo(tong) < 0
+                        || nhanThucTe.compareTo(new BigDecimal("99999999999999.99")) > 0) {
+                    throw new SQLException("Số tiền thanh toán không hợp lệ");
+                }
+                if ("CHUYEN_KHOAN".equals(method)
+                        && (nhanThucTe.compareTo(tong) != 0 || maGiaoDich == null || maGiaoDich.trim().isEmpty())) {
+                    throw new SQLException("Cần mã giao dịch và số tiền chuyển khoản khớp tổng đơn");
+                }
+                BigDecimal tienThua = nhanThucTe.subtract(tong);
+                String maGD = maGiaoDich == null ? null : maGiaoDich.trim();
+
                 try (PreparedStatement p = c.prepareStatement("SELECT SoLuongTon,TenNL FROM ql_kho WHERE MaNL=?")) {
                     for (Map.Entry<String, BigDecimal> e : canDung.entrySet()) {
                         p.setString(1, e.getKey());
@@ -96,7 +130,33 @@ public class HoaDonDAO {
                         }
                     }
                 }
-                try (PreparedStatement why=c.prepareStatement("SET @kfc_reason='Giữ kho cho đơn mới'")){why.execute();}
+
+                int maHD;
+                try (PreparedStatement p = c.prepareStatement(
+                        "INSERT INTO hoa_don(NgayLap,TongTien,PhuongThuc,MaKH,HinhThuc,"
+                        + "TrangThai,TrangThaiTT,TienNhan,TienThua,MaGiaoDich,NgayThanhToan,NguoiThu) "
+                        + "VALUES (NOW(),?,?,(SELECT MaKH FROM khach_hang WHERE SDT=?),?,"
+                        + "'CHO_CHE_BIEN','DA_THANH_TOAN',?,?,?,NOW(),?)",
+                        Statement.RETURN_GENERATED_KEYS)) {
+                    p.setBigDecimal(1, tong);
+                    p.setString(2, method);
+                    p.setString(3, (phone == null || phone.isEmpty()) ? null : phone);
+                    p.setString(4, takeaway ? "MANG_DI" : "TAI_CHO");
+                    p.setBigDecimal(5, nhanThucTe);
+                    p.setBigDecimal(6, tienThua);
+                    p.setString(7, (maGD == null || maGD.isEmpty()) ? null : maGD);
+                    p.setString(8, actor);
+                    p.executeUpdate();
+                    try (ResultSet r = p.getGeneratedKeys()) {
+                        if (!r.next()) throw new SQLException("Không tạo được mã hóa đơn");
+                        maHD = r.getInt(1);
+                    }
+                }
+
+                try (PreparedStatement why = c.prepareStatement("SET @kfc_reason=?")) {
+                    why.setString(1, "Xuất kho đơn HD" + maHD);
+                    why.execute();
+                }
                 try (PreparedStatement p = c.prepareStatement(
                         "UPDATE ql_kho SET SoLuongTon=SoLuongTon-? WHERE MaNL=? AND SoLuongTon>=?")) {
                     for (Map.Entry<String, BigDecimal> e : canDung.entrySet()) {
@@ -106,16 +166,7 @@ public class HoaDonDAO {
                         if (p.executeUpdate() != 1) throw new SQLException("Kho vừa thay đổi, vui lòng thử lại");
                     }
                 }
-                int maHD;
-                try (PreparedStatement p = c.prepareStatement(
-                        "INSERT INTO hoa_don(NgayLap,TongTien,PhuongThuc,MaKH,HinhThuc) VALUES (NOW(),?, ?, (SELECT MaKH FROM khach_hang WHERE SDT=?), ?)", Statement.RETURN_GENERATED_KEYS)) {
-                    p.setBigDecimal(1, tong); p.setString(2,method); p.setString(3,phone); p.setString(4,takeaway?"MANG_DI":"TAI_CHO");
-                    p.executeUpdate();
-                    try (ResultSet r = p.getGeneratedKeys()) {
-                        if (!r.next()) throw new SQLException("Không tạo được mã hóa đơn");
-                        maHD = r.getInt(1);
-                    }
-                }
+
                 try (PreparedStatement p = c.prepareStatement(
                         "INSERT INTO chi_tiet_hoa_don(MaHD,MaMon,TenMon,SoLuong,DonGia) VALUES (?,?,?,?,?)")) {
                     for (DongDon h : ds) {
@@ -124,7 +175,16 @@ public class HoaDonDAO {
                         p.executeUpdate();
                     }
                 }
-                try(PreparedStatement p=c.prepareStatement("INSERT INTO chi_tiet_nguyen_lieu_hoa_don(MaHD,MaNL,SoLuong) VALUES(?,?,?)")){ for(Map.Entry<String,BigDecimal> e:canDung.entrySet()){ p.setInt(1,maHD);p.setString(2,e.getKey());p.setBigDecimal(3,e.getValue());p.addBatch(); } p.executeBatch(); }
+                try (PreparedStatement p = c.prepareStatement(
+                        "INSERT INTO chi_tiet_nguyen_lieu_hoa_don(MaHD,MaNL,SoLuong) VALUES(?,?,?)")) {
+                    for (Map.Entry<String, BigDecimal> e : canDung.entrySet()) {
+                        p.setInt(1, maHD);
+                        p.setString(2, e.getKey());
+                        p.setBigDecimal(3, e.getValue());
+                        p.addBatch();
+                    }
+                    p.executeBatch();
+                }
                 KhoService.capNhatTrangThai(c);
                 c.commit();
                 return maHD;
@@ -146,7 +206,8 @@ public class HoaDonDAO {
         StringBuilder sb = new StringBuilder();
         try (Connection c = database.getConnection()) {
             try (PreparedStatement p = c.prepareStatement(
-                    "SELECT MaHD,NgayLap,TongTien,TrangThai,TrangThaiTT,PhuongThuc FROM hoa_don WHERE MaHD=?")) {
+                    "SELECT MaHD,NgayLap,TongTien,TrangThai,TrangThaiTT,PhuongThuc,TienNhan,TienThua,MaGiaoDich "
+                    + "FROM hoa_don WHERE MaHD=?")) {
                 p.setInt(1, maHD);
                 try (ResultSet r = p.executeQuery()) {
                     if (!r.next()) throw new SQLException("Không tìm thấy hóa đơn " + maHD);
@@ -156,7 +217,19 @@ public class HoaDonDAO {
                     sb.append("Ma hoa don: HD").append(String.format("%06d", maHD)).append('\n');
                     sb.append("Trang thai: ").append(r.getString("TrangThai")).append(" / ").append(r.getString("TrangThaiTT")).append("\n");
                     sb.append("Thanh toan: ").append(r.getString("PhuongThuc")).append("\n");
-                    sb.append("Thoi gian: ").append(ngay.toLocalDateTime().format(
+                    BigDecimal tienNhan = r.getBigDecimal("TienNhan");
+                    BigDecimal tienThua = r.getBigDecimal("TienThua");
+                    String maGD = r.getString("MaGiaoDich");
+                    if (tienNhan != null) {
+                        sb.append("Tien nhan : ").append(fmt.format(tienNhan)).append(" d\n");
+                        if (tienThua != null && tienThua.signum() > 0) {
+                            sb.append("Tien thua : ").append(fmt.format(tienThua)).append(" d\n");
+                        }
+                    }
+                    if (maGD != null && !maGD.trim().isEmpty()) {
+                        sb.append("Ma GD     : ").append(maGD).append("\n");
+                    }
+                    sb.append("Thoi gian : ").append(ngay.toLocalDateTime().format(
                             DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm:ss"))).append('\n');
                     sb.append("---------------------------------------------\n");
                     sb.append("Mon an  |  So luong  |  Don gia  |  Thanh tien\n");

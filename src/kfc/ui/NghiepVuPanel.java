@@ -94,7 +94,25 @@ public final class NghiepVuPanel extends JPanel {
   javax.swing.table.TableCellRenderer base=v.table.getDefaultRenderer(Object.class);
   v.table.setDefaultRenderer(Object.class,(t,value,selected,focused,row,col)->{
    Object display=value;
-   if(value instanceof String){switch((String)value){case "CHO_THANH_TOAN":display="Chờ thanh toán";break;case "CHO_CHE_BIEN":display="Chờ chế biến";break;case "DANG_CHE_BIEN":display="Đang chế biến";break;case "SAN_SANG":display="Sẵn sàng";break;case "HOAN_THANH":display="Hoàn thành";break;case "DA_HUY":display="Đã hủy";break;case "DA_THANH_TOAN":display="Đã thanh toán";break;case "CHUA_THANH_TOAN":display="Chưa thanh toán";break;case "DA_HOAN_TIEN":display="Đã hoàn tiền";break;case "TIEN_MAT":display="Tiền mặt";break;case "CHUYEN_KHOAN":display="Chuyển khoản";break;case "TAI_CHO":display="Tại chỗ";break;case "MANG_DI":display="Mang đi";break;case "THU_NGAN":display="Thu ngân";break;case "BEP":display="Bếp";break;case "KHO":display="Kho";break;default:break;}}
+   if(value instanceof String){switch((String)value){
+    case "CHO_THANH_TOAN":display="Chờ thanh toán";break;
+    case "CHO_CHE_BIEN":display="Chờ xử lý";break;
+    case "DANG_CHE_BIEN":display="Đang chuẩn bị";break;
+    case "SAN_SANG":display="Sẵn sàng";break;
+    case "HOAN_THANH":display="Hoàn thành";break;
+    case "DA_HUY":display="Đã hủy";break;
+    case "DA_THANH_TOAN":display="Đã thanh toán";break;
+    case "CHUA_THANH_TOAN":display="Chưa thanh toán";break;
+    case "THANH_TOAN_THAT_BAI":display="Thanh toán thất bại";break;
+    case "DA_HOAN_TIEN":display="Đã hoàn tiền";break;
+    case "TIEN_MAT":display="Tiền mặt";break;
+    case "CHUYEN_KHOAN":display="Chuyển khoản";break;
+    case "TAI_CHO":display="Tại chỗ";break;
+    case "MANG_DI":display="Mang đi";break;
+    case "THU_NGAN":display="Thu ngân";break;
+    case "BEP":display="Bếp";break;
+    case "KHO":display="Kho";break;
+    default:break;}}
    return base.getTableCellRendererComponent(t,display,selected,focused,row,col);
   });
   JButton b=button(title,()->select(title,true));navButtons.put(title,b);navigation.add(b);
@@ -104,19 +122,65 @@ public final class NghiepVuPanel extends JPanel {
   navButtons.forEach((name,b)->{boolean active=name.equals(title);b.setBackground(active?KfcTheme.RED:new Color(238,241,245));b.setForeground(active?Color.WHITE:KfcTheme.INK);b.setBorder(BorderFactory.createEmptyBorder(10,6,10,6));});
   if(load)refresh();
  }
- public NghiepVuPanel(){super(new BorderLayout(10,10));PhienQuanLy.yeuCauDangNhap();setBackground(KfcTheme.BACKGROUND);setBorder(BorderFactory.createEmptyBorder(12,12,12,12));
+
+ public static NghiepVuPanel createOrdersPanel() {
+  return new NghiepVuPanel(true);
+ }
+
+ public NghiepVuPanel(){
+  this(false);
+ }
+
+ private NghiepVuPanel(boolean ordersOnly){
+  super(new BorderLayout(10,10));PhienQuanLy.yeuCauDangNhap();setBackground(KfcTheme.BACKGROUND);setBorder(BorderFactory.createEmptyBorder(12,12,12,12));
   JPanel header=new JPanel(new BorderLayout(8,8));header.setBackground(Color.WHITE);header.setBorder(BorderFactory.createEmptyBorder(12,12,12,12));
-  sectionTitle.setFont(new Font("Segoe UI",Font.BOLD,18));sectionTitle.setForeground(KfcTheme.RED_DARK);header.add(sectionTitle,BorderLayout.NORTH);navigation.setOpaque(false);header.add(navigation,BorderLayout.CENTER);add(header,BorderLayout.NORTH);add(workspace,BorderLayout.CENTER);
-  if(role("ADMIN","THU_NGAN","BEP"))orders();if(role("ADMIN","THU_NGAN")){customers();dashboard();}if(role("ADMIN")){staff();categories();}if(role("ADMIN","KHO")){suppliers();receipts();stock();}
-  if(!views.isEmpty())select(views.keySet().iterator().next(),false);
+  sectionTitle.setFont(new Font("Segoe UI",Font.BOLD,18));sectionTitle.setForeground(KfcTheme.RED_DARK);header.add(sectionTitle,BorderLayout.NORTH);navigation.setOpaque(false);header.add(navigation,BorderLayout.CENTER);
+  if(ordersOnly){navigation.setVisible(false);sectionTitle.setText("ĐƠN HÀNG / BẾP");}
+  add(header,BorderLayout.NORTH);add(workspace,BorderLayout.CENTER);
+  if(ordersOnly){
+   if(role("ADMIN","THU_NGAN","BEP"))orders();
+  }else{
+   if(role("ADMIN","THU_NGAN")){customers();dashboard();}if(role("ADMIN")){staff();categories();}if(role("ADMIN","KHO")){suppliers();receipts();stockHistory();}
+  }
+  if(!views.isEmpty())select(views.keySet().iterator().next(),ordersOnly);
  }
  public void refresh(){if(selected!=null)run(selected::load);}
  private String fieldValue(JTextField f,String label){String x=f.getText().trim();if(x.isEmpty())throw new IllegalArgumentException("Không được bỏ trống: "+label);return x;}
  private String phoneValue(JTextField f){String x=fieldValue(f,"Số điện thoại");if(!x.matches("0[0-9]{9}"))throw new IllegalArgumentException("SĐT phải đủ 10 số, bắt đầu bằng 0");return x;}
- private void orders(){String filter=role("ADMIN","THU_NGAN")?"":" WHERE TrangThai IN ('CHO_CHE_BIEN','DANG_CHE_BIEN','SAN_SANG')";View v=new View("SELECT MaHD,NgayLap,TongTien,PhuongThuc,TrangThai,TrangThaiTT,HinhThuc,TienNhan,TienThua,MaGiaoDich FROM hoa_don"+filter+" ORDER BY MaHD DESC LIMIT 500");
+ private void orders(){
+  String filter=role("ADMIN","THU_NGAN")?"":" WHERE TrangThaiTT='DA_THANH_TOAN' AND TrangThai IN ('CHO_CHE_BIEN','DANG_CHE_BIEN','SAN_SANG')";
+  View v=new View("SELECT MaHD,NgayLap,TongTien,PhuongThuc,TrangThai,TrangThaiTT,HinhThuc,TienNhan,TienThua,MaGiaoDich FROM hoa_don"+filter+" ORDER BY MaHD DESC LIMIT 500");
   v.addBtn("Chi tiết",()->{JTextArea a=new JTextArea(new kfc.dao.HoaDonDAO().noiDungHoaDon(v.id()),18,45);a.setEditable(false);JOptionPane.showMessageDialog(this,new JScrollPane(a));});
-  if(role("ADMIN","THU_NGAN")){v.addBtn("Thu tiền",()->{int id=v.id();String method=v.str(3);BigDecimal total=new BigDecimal(v.str(2));BigDecimal received=new BigDecimal(required("Tiền thực nhận",total.toPlainString()));String code=method.equals("CHUYEN_KHOAN")?required("Mã giao dịch đã kiểm tra tại ngân hàng",""):null;if(!confirm("Xác nhận thực nhận "+received+" đ? Tiền thừa: "+received.subtract(total)+" đ"))return;DonHangService.thanhToan(id,received,code);v.load();});v.addBtn("Giao món",()->{DonHangService.tienTrinh(v.id(),"HOAN_THANH");v.load();});v.addBtn("Hủy đơn",()->{int id=v.id();String reason=required("Lý do hủy","");boolean paid=v.str(5).equals("DA_THANH_TOAN");boolean refund=paid&&role("ADMIN")&&confirm("Đã hoàn tiền thực tế cho khách?");if(paid&&!refund)return;boolean hoan=Arrays.asList("CHO_THANH_TOAN","CHO_CHE_BIEN").contains(v.str(4))&&confirm("Nguyên liệu chưa chế biến — hoàn kho?");if(confirm("Hủy đơn HD"+id+"?")){DonHangService.huy(id,hoan,refund,reason);v.load();}});}
-  if(role("ADMIN","BEP")){v.addBtn("Bắt đầu bếp",()->{DonHangService.tienTrinh(v.id(),"DANG_CHE_BIEN");v.load();});v.addBtn("Sẵn sàng",()->{DonHangService.tienTrinh(v.id(),"SAN_SANG");v.load();});}add("Đơn hàng / bếp",v);
+  if(role("ADMIN","BEP","THU_NGAN")){
+   v.addBtn("Cập nhật trạng thái",()->{
+    int id=v.id();
+    String cur=v.str(4), tt=v.str(5);
+    if(!"DA_THANH_TOAN".equals(tt))throw new IllegalArgumentException("Chỉ cập nhật xử lý cho đơn đã thanh toán");
+    if("DA_HUY".equals(cur)||"HOAN_THANH".equals(cur))throw new IllegalArgumentException("Đơn đã hoàn thành hoặc đã hủy, không thể thay đổi");
+    List<String> opts=new ArrayList<>();
+    if("CHO_CHE_BIEN".equals(cur))opts.add("Đang chuẩn bị");
+    opts.add("Hoàn thành");
+    String chosen=choose("Trạng thái mới cho đơn HD"+id,opts.toArray(new String[0]));
+    String next="Đang chuẩn bị".equals(chosen)?"DANG_CHE_BIEN":"HOAN_THANH";
+    DonHangService.tienTrinh(id,next);
+    v.load();
+   });
+  }
+  if(role("ADMIN","THU_NGAN")){
+   v.addBtn("Hủy đơn",()->{
+    int id=v.id();
+    String status=v.str(4), tt=v.str(5);
+    if("DA_HUY".equals(status)||"HOAN_THANH".equals(status))throw new IllegalArgumentException("Không thể hủy đơn đã hủy hoặc đã hoàn thành");
+    boolean paid="DA_THANH_TOAN".equals(tt);
+    if(paid && !role("ADMIN"))throw new SecurityException("Đơn đã thanh toán cần Quản lý (ADMIN) xác nhận hoàn tiền để hủy");
+    String reason=required("Lý do hủy","");
+    boolean refund=paid&&confirm("Đã hoàn tiền thực tế cho khách?");
+    if(paid&&!refund)return;
+    boolean hoan=Arrays.asList("CHO_THANH_TOAN","CHO_CHE_BIEN").contains(status)&&confirm("Nguyên liệu chưa chế biến — hoàn kho?");
+    if(confirm("Hủy đơn HD"+id+"?")){DonHangService.huy(id,hoan,refund,reason);v.load();}
+   });
+  }
+  add("Đơn hàng / bếp",v);
  }
  private void customers(){
   View v=new View("SELECT MaKH,TenKH,SDT FROM khach_hang ORDER BY MaKH DESC");
@@ -184,7 +248,7 @@ public final class NghiepVuPanel extends JPanel {
   if(JOptionPane.showConfirmDialog(this,form,"LẬP PHIẾU NHẬP KHO",JOptionPane.OK_CANCEL_OPTION,JOptionPane.PLAIN_MESSAGE)!=JOptionPane.OK_OPTION)return false;
   List<StockExtra.Line> data=new ArrayList<>();for(int i=0;i<m.getRowCount();i++)data.add(new StockExtra.Line(m.getValueAt(i,0).toString(),(BigDecimal)m.getValueAt(i,2),(BigDecimal)m.getValueAt(i,3)));StockExtra.nhap(supplierCodes.get(String.valueOf(ncc.getSelectedItem())),data);return true;
  }
- private void stock(){View v=new View("SELECT MaNL,TenNL,DonVi,SoLuongTon,TonToiThieu,CASE WHEN SoLuongTon<=TonToiThieu THEN 'SẮP HẾT' ELSE 'OK' END AS CanhBao FROM ql_kho ORDER BY (SoLuongTon<=TonToiThieu) DESC,MaNL");v.addBtn("Đặt ngưỡng",()->{String ma=v.str(0);BigDecimal n=new BigDecimal(required("Ngưỡng tối thiểu",v.str(4)));if(n.signum()<0||n.scale()>3)throw new IllegalArgumentException("Ngưỡng không hợp lệ");update("UPDATE ql_kho SET TonToiThieu=? WHERE MaNL=?",n,ma);v.load();});v.addBtn("Điều chỉnh +/-",()->{String ma=v.str(0);BigDecimal delta=new BigDecimal(required("Chênh lệch (âm để giảm)","0"));if(delta.signum()==0||delta.scale()>3)throw new IllegalArgumentException("Chênh lệch không hợp lệ");String reason=required("Lý do điều chỉnh","");KhoService.giaoDich(c->{try(PreparedStatement p=c.prepareStatement("SET @kfc_reason=?")){p.setString(1,reason);p.execute();}try(PreparedStatement p=c.prepareStatement("UPDATE ql_kho SET SoLuongTon=SoLuongTon+? WHERE MaNL=? AND SoLuongTon+?>=0")){p.setBigDecimal(1,delta);p.setString(2,ma);p.setBigDecimal(3,delta);if(p.executeUpdate()!=1)throw new SQLException("Tồn không đủ");}});v.load();});add("Cảnh báo kho",v);View history=new View("SELECT ID,MaNL,ThoiGian,Truoc,Sau,Sau-Truoc AS ChenhLech,NguoiThucHien,LyDo FROM lich_su_kho ORDER BY ID DESC LIMIT 1000");add("Lịch sử kho",history);}
+ private void stockHistory(){View history=new View("SELECT ID,MaNL,ThoiGian,Truoc,Sau,Sau-Truoc AS ChenhLech,NguoiThucHien,LyDo FROM lich_su_kho ORDER BY ID DESC LIMIT 1000");add("Lịch sử kho",history);}
  private void dashboard(){View v=new View("SELECT DATE(NgayThanhToan) AS Ngay,COUNT(*) AS SoDon,SUM(TongTien) AS DoanhThu FROM hoa_don WHERE TrangThaiTT='DA_THANH_TOAN' AND NgayThanhToan>=CURRENT_DATE-INTERVAL 29 DAY GROUP BY DATE(NgayThanhToan) ORDER BY Ngay");JLabel summary=new JLabel("Tổng doanh thu 30 ngày: —");summary.setFont(new Font("Segoe UI",Font.BOLD,16));v.footer.setVisible(true);v.footer.add(summary,BorderLayout.NORTH);v.onLoaded(()->{BigDecimal total=BigDecimal.ZERO;long n=0;for(int i=0;i<v.table.getModel().getRowCount();i++){total=total.add(new BigDecimal(v.table.getModel().getValueAt(i,2).toString()));n+=((Number)v.table.getModel().getValueAt(i,1)).longValue();}summary.setText("Tổng doanh thu 30 ngày: "+new java.text.DecimalFormat("#,##0.##").format(total)+" đ   |   Số đơn: "+n);});v.addBtn("Biểu đồ 30 ngày",()->{v.load();JPanel chart=new JPanel(){protected void paintComponent(Graphics g){super.paintComponent(g);int n=v.table.getRowCount();if(n==0){g.drawString("Chưa có doanh thu",30,40);return;}double max=1;for(int i=0;i<n;i++)max=Math.max(max,((Number)v.table.getModel().getValueAt(i,2)).doubleValue());int w=Math.max(1,(getWidth()-70)/n);for(int i=0;i<n;i++){double value=((Number)v.table.getModel().getValueAt(i,2)).doubleValue();int h=(int)((getHeight()-70)*value/max);g.setColor(KfcTheme.RED);g.fillRect(35+i*w,getHeight()-35-h,Math.max(1,w-4),h);g.setColor(Color.DARK_GRAY);if(n<=12||i%5==0)g.drawString(v.table.getModel().getValueAt(i,0).toString().substring(5),35+i*w,getHeight()-15);}}};chart.setPreferredSize(new Dimension(800,360));JOptionPane.showMessageDialog(this,chart,"Doanh thu (đ)",JOptionPane.PLAIN_MESSAGE);});v.addBtn("Theo tháng/năm",()->{String unit=choose("Kỳ thống kê","Tháng","Năm");String group=unit.equals("Tháng")?"DATE_FORMAT(NgayThanhToan,'%Y-%m')":"YEAR(NgayThanhToan)";View d=new View("SELECT "+group+" AS Ky,COUNT(*) AS SoDon,SUM(TongTien) AS DoanhThu FROM hoa_don WHERE TrangThaiTT='DA_THANH_TOAN' GROUP BY "+group+" ORDER BY Ky DESC");d.load();d.addBtn("Excel",()->export(d,false));d.addBtn("PDF",()->export(d,true));d.setPreferredSize(new Dimension(720,400));JOptionPane.showMessageDialog(this,d);});v.addBtn("Top 5 món",()->{View d=new View("SELECT c.MaMon,MAX(c.TenMon) AS TenMon,SUM(c.SoLuong) AS SoLuong,SUM(c.ThanhTien) AS DoanhThu FROM chi_tiet_hoa_don c JOIN hoa_don h ON h.MaHD=c.MaHD WHERE h.TrangThaiTT='DA_THANH_TOAN' GROUP BY c.MaMon ORDER BY SoLuong DESC LIMIT 5");d.load();d.setPreferredSize(new Dimension(650,300));JOptionPane.showMessageDialog(this,d);});v.addBtn("Excel",()->export(v,false));v.addBtn("PDF",()->export(v,true));add("Dashboard doanh thu",v);}
  private void export(View v,boolean pdf)throws Exception{JFileChooser fc=new JFileChooser();fc.setSelectedFile(new File(pdf?"bao_cao.pdf":"bao_cao.xlsx"));if(fc.showSaveDialog(this)!=JFileChooser.APPROVE_OPTION)return;File f=fc.getSelectedFile();String ext=pdf?".pdf":".xlsx";if(!f.getName().toLowerCase().endsWith(ext))f=new File(f.getPath()+ext);if(f.exists()&&!confirm("Ghi đè file?"))return;if(pdf)kfc.utils.ReportExport.pdf(v.table.getModel(),f);else kfc.utils.ReportExport.xlsx(v.table.getModel(),f);JOptionPane.showMessageDialog(this,"Đã lưu: "+f.getAbsolutePath());}
 }

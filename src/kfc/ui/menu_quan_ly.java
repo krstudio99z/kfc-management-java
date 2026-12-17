@@ -29,6 +29,7 @@ public class menu_quan_ly extends javax.swing.JFrame {
     private ql_mon_an monPanel;
     private ql_kho khoPanel;
     private ql_hoa_don hoaDonPanel;
+    private NghiepVuPanel donHangPanel;
 
     public menu_quan_ly() {
         PhienQuanLy.yeuCauDangNhap();
@@ -53,6 +54,13 @@ public class menu_quan_ly extends javax.swing.JFrame {
         pnlActions.add(Box.createVerticalStrut(16));
         addNavigationButton(home);
         pnlActions.add(Box.createVerticalStrut(10));
+        if(PhienQuanLy.coVaiTro("ADMIN","THU_NGAN","BEP")){
+            JButton donHang = new RoundedButton("ĐƠN HÀNG / BẾP", new Color(228, 0, 43), new Color(195, 0, 36), 14);
+            donHang.setFont(new Font("Segoe UI", Font.BOLD, 13));
+            donHang.addActionListener(e -> showDonHang());
+            addNavigationButton(donHang);
+            pnlActions.add(Box.createVerticalStrut(10));
+        }
         if(PhienQuanLy.coVaiTro("ADMIN")) addNavigationButton(mon);
         pnlActions.add(Box.createVerticalStrut(10));
         if(PhienQuanLy.coVaiTro("ADMIN","KHO")) addNavigationButton(kho);
@@ -89,6 +97,12 @@ public class menu_quan_ly extends javax.swing.JFrame {
         button.setPreferredSize(new Dimension(238, 42));
         button.setMaximumSize(new Dimension(Integer.MAX_VALUE, 42));
         pnlActions.add(button);
+    }
+
+    private void showDonHang(){
+        if(donHangPanel==null){donHangPanel=NghiepVuPanel.createOrdersPanel();pnlWorkspace.add(donHangPanel,"donhang");}
+        else{donHangPanel.refresh();}
+        showSection("donhang","ĐƠN HÀNG / BẾP");
     }
 
     private void showExtended(){

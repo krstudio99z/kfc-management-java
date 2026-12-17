@@ -192,22 +192,24 @@ public class dat_mon extends javax.swing.JFrame {
                 "Xác nhận đặt món", JOptionPane.OK_CANCEL_OPTION);
         if (confirm != JOptionPane.OK_OPTION) return;
 
-        // Chi ghi nhan thanh cong SAU khi luu hoa don va tru kho cung giao dich.
+        // Chi ghi nhan thanh cong SAU khi thanh toan, luu hoa don va tru kho cung giao dich.
         HoaDonDAO hddao = new HoaDonDAO();
         kfc.ui.Checkout.Request req = kfc.ui.Checkout.ask(this, getTotal());
         if(req == null) return;
         ordering=true; btnDatMon.setEnabled(false); btnThemGio.setEnabled(false); btnXoaMon.setEnabled(false); btnXoaHet.setEnabled(false);
         new javax.swing.SwingWorker<Integer,Void>() {
-            @Override protected Integer doInBackground() throws Exception {return hddao.datHang(gio, req.method, req.phone, req.takeaway);}
+            @Override protected Integer doInBackground() throws Exception {
+                return hddao.datHang(gio, req.method, req.phone, req.takeaway, req.tienNhan, req.maGiaoDich);
+            }
             @Override protected void done(){
                 ordering=false;btnDatMon.setEnabled(true);btnThemGio.setEnabled(true);btnXoaMon.setEnabled(true);btnXoaHet.setEnabled(true);
                 try {int id=get(); if(isDisplayable()) afterOrder(hddao,id);}
-                catch(Exception e){if(isDisplayable()){JOptionPane.showMessageDialog(dat_mon.this,"Đặt món thất bại: "+(e.getCause()==null?e.getMessage():e.getCause().getMessage()),"Không thể đặt món",JOptionPane.ERROR_MESSAGE);loadMenu();}}
+                catch(Exception e){if(isDisplayable()){JOptionPane.showMessageDialog(dat_mon.this,"Đặt món / thanh toán thất bại: "+(e.getCause()==null?e.getMessage():e.getCause().getMessage()),"Không thể đặt món",JOptionPane.ERROR_MESSAGE);loadMenu();}}
             }
         }.execute();
     }
     private void afterOrder(HoaDonDAO hddao,int maHD){
-        // Tu day hoa don DA LUOC LUU thanh cong; loi in an khong huy hoa don.
+        // Tu day hoa don DA THANH TOAN va DA LUU thanh cong; loi in an khong huy hoa don.
         cartModel.setRowCount(0);
         updateTotal();
         loadMenu();
@@ -219,16 +221,16 @@ public class dat_mon extends javax.swing.JFrame {
             bill.setFont(new Font("Monospaced", Font.PLAIN, 12));
             bill.setEditable(false);
             JOptionPane.showMessageDialog(this, new JScrollPane(bill),
-                    "Đã lưu đơn " + maIn + " - CHƯA THANH TOÁN", JOptionPane.INFORMATION_MESSAGE);
+                    "Đã thanh toán đơn " + maIn + " - CHỜ BẾP XỬ LÝ", JOptionPane.INFORMATION_MESSAGE);
             if (!bill.print()) {
                 JOptionPane.showMessageDialog(this, "Bạn đã hủy in. Hóa đơn " + maIn
-                        + " đã được lưu và có thể in lại ở Quản lý hóa đơn.");
+                        + " đã được lưu và chuyển đến Bếp.");
             }
         } catch (java.sql.SQLException e) {
-            JOptionPane.showMessageDialog(this, "Đã lưu đơn " + maIn
+            JOptionPane.showMessageDialog(this, "Đã thanh toán đơn " + maIn
                     + " nhưng chưa lấy được nội dung để in: " + e.getMessage());
         } catch (java.awt.print.PrinterException e) {
-            JOptionPane.showMessageDialog(this, "Đã lưu đơn " + maIn
+            JOptionPane.showMessageDialog(this, "Đã thanh toán đơn " + maIn
                     + " nhưng in thất bại: " + e.getMessage());
         }
     }
